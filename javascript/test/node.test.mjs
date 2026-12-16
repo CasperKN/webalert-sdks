@@ -305,6 +305,26 @@ app.server.closeAllConnections(); await app.close()`))
   }
 }
 
+it('two copies of the file are one SDK', async (w) => {
+  // A bundler can make a second one
+  await run(app(w, `
+import { copyFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+const copy = tmpdir() + '/webalert-copy-' + process.pid + '.cjs'
+copyFileSync(createRequire(import.meta.url).resolve('@webalert/node'), copy)
+const other = createRequire(import.meta.url)(copy)
+if (other.capture === webalert.capture) throw new Error('not a copy')
+other.setTag('from', 'the copy'); other.capture(new Error('copied')); await webalert.flush()`))
+  const [e] = await w.wait()
+  assert.deepEqual([e.errors[0].message, e.tags.from], ['copied', 'the copy'])
+})
+
+it('what the Edge runtime gets has the same names', async () => {
+  const names = async (file) => Object.keys(await import(file)).filter((n) => n !== 'default').sort()
+  assert.deepEqual(await names('../node/dist/edge.mjs'), await names('../node/dist/index.mjs'))
+})
+
 it('what Next.js calls', async (w) => {
   await run(app(w, `
 await webalert.onRequestError(Object.assign(new Error('page'), { digest: '12' }), { path: '/blog/a?b=1', method: 'GET', headers: { host: 'x.example', cookie: 'a=b' } },

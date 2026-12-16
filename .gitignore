@@ -1,6 +1,6 @@
 node_modules/
 dist/
-types/
+/javascript/types/
 __pycache__/
 *.egg-info/
 .venv/

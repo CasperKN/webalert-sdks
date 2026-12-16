@@ -15,7 +15,7 @@ async function main(args) {
   if (!webalert.capture(new WebalertTestError('This is a test from npx @webalert/node'))) {
     // A wrong address was said by init()
     if (!args.length && !process.env.WEBALERT_ERRORS) {
-      console.log("Give the address from your app's page in Webalert, or set WEBALERT_ERRORS.\nIt looks like https://<key>@errors.web-alert.io/<app id>")
+      console.log("Give the address Webalert showed when you added your app, or set WEBALERT_ERRORS.\nIt looks like https://<key>@errors.web-alert.io/<app id>")
     }
     return 2
   }

@@ -25,8 +25,8 @@ function quiet(work: () => void): void {
 }
 
 /**
- * Start sending errors. Call it once, before your app starts. The address is on the app's page in Webalert; when it is
- * empty nothing is sent, so leave it out on your own machine.
+ * Start sending errors. Call it once, before your app starts. Webalert shows the address when you add your app; when it
+ * is empty nothing is sent, so leave it out on your own machine.
  */
 export function init(address: string | null | undefined, options: Options = {}): void {
   if (typeof window === 'undefined') return
@@ -76,7 +76,7 @@ export function setUser(user: User | string | number | null): void {
   quiet(() => client && client.setUser(user))
 }
 
-/** A short value to search by, on every error from now on. */
+/** A short value shown with every error from now on. */
 export function setTag(name: string, value: unknown): void {
   quiet(() => client && client.setTag(name, value))
 }

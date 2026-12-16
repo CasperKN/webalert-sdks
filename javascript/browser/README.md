@@ -19,8 +19,8 @@ Or without a build, with `dist/webalert.min.js` from the package on your own ser
 <script>webalert.init('https://<key>@errors.web-alert.io/<app id>')</script>
 ```
 
-The address is on the app's page in Webalert. Make a key for your website there: it only works from your addresses, so it
-may be in the page. With no address nothing is sent.
+Webalert shows the address when you add your website under Errors. Give your site's own address there, and the key only
+works from it: everyone can read what is in a page. With no address nothing is sent.
 
 If your site has a Content-Security-Policy, add `https://errors.web-alert.io` to `connect-src`.
 
@@ -55,7 +55,7 @@ createApp(App).use(webalertVue).mount('#app')
 webalert.capture(error)                                   // one you caught
 webalert.capture('Cart is empty', { level: 'warning', extra: { step } })
 webalert.setUser(user.id)                                 // null when they sign out
-webalert.setTag('plan', 'business')                       // a short value to search by
+webalert.setTag('plan', 'business')                       // a short value shown with the error
 webalert.addBreadcrumb('coupon was added')
 ```
 

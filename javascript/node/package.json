@@ -9,11 +9,14 @@
   "bugs": "https://github.com/CasperKN/webalert-sdks/issues",
   "keywords": ["errors", "error tracking", "exceptions", "monitoring", "express", "fastify", "nextjs"],
   "engines": { "node": ">=18" },
+  "type": "commonjs",
+  "sideEffects": false,
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "edge-light": { "types": "./dist/index.d.mts", "default": "./dist/edge.mjs" },
       "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
       "require": { "types": "./dist/index.d.ts", "default": "./dist/index.cjs" }
     },

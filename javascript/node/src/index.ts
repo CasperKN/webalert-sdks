@@ -28,9 +28,19 @@ const COMMIT = ['WEBALERT_COMMIT', 'GIT_COMMIT', 'GIT_SHA', 'COMMIT_SHA', 'SOURC
 const RELEASE = ['WEBALERT_RELEASE', 'HEROKU_RELEASE_VERSION', 'K_REVISION']
 const ENVIRONMENT = ['WEBALERT_ENVIRONMENT', 'ENVIRONMENT', 'APP_ENV', 'VERCEL_ENV', 'NODE_ENV']
 
-const storage = new AsyncLocalStorage<Scope>()
-let client: Client | null = null
-let target: { url: string; key: string } | null = null
+// One for the process. A bundler can load this file more than once (Next.js does, for instrumentation.ts and for the
+// routes), and init() in one copy must count in the others
+interface Ours {
+  client: Client | null
+  target: { url: string; key: string } | null
+  installed: boolean
+  storage: AsyncLocalStorage<Scope>
+  hooked: WeakSet<object>
+}
+const all = globalThis as unknown as Record<symbol, Ours | undefined>
+const our: Ours = (all[Symbol.for('@webalert/node')] ??= {
+  client: null, target: null, installed: false, storage: new AsyncLocalStorage(), hooked: new WeakSet(),
+})
 
 const say = console.warn.bind(console)
 
@@ -51,22 +61,22 @@ function fromEnv(names: string[]): string | undefined {
 /**
  * Start sending errors. Call it once, as early as you can.
  *
- * The address is on the app's page in Webalert. Without it, WEBALERT_ERRORS is read from the environment, and when that
- * is empty too nothing is sent: leave it out on your own machine.
+ * Webalert shows the address when you add your app. Without it, WEBALERT_ERRORS is read from the environment, and when
+ * that is empty too nothing is sent: leave it out on your own machine.
  */
 export function init(address?: string | null, options: Options = {}): void {
   // The thread that sends what is left when the process ends runs what NODE_OPTIONS requires too
   if (!isMainThread && workerData && workerData.webalert) return
-  if (client) client.close()
-  client = target = null
+  if (our.client) our.client.close()
+  our.client = our.target = null
   const given = (address || process.env.WEBALERT_ERRORS || '').trim()
   if (!given) return
   try {
     const [url, key] = readAddress(given)
-    target = { url, key }
-    client = new Client({
+    our.target = { url, key }
+    our.client = new Client({
       name: 'node', runtime: `Node.js ${process.versions.node}`, sdk: `webalert-node ${VERSION}`, named: true,
-      queueMax: 100, frames: addCode, post, say, scope: () => storage.getStore() || client!.process,
+      queueMax: 100, frames: addCode, post, say, scope: () => our.storage.getStore() || our.client!.process,
       later: (ms, then, hold) => {
         const timer = setTimeout(then, ms)
         if (!hold) timer.unref()
@@ -79,7 +89,7 @@ export function init(address?: string | null, options: Options = {}): void {
     })
     install()
   } catch (error) {
-    client = null
+    our.client = null
     say(`webalert: errors are not sent, the address is wrong: ${(error as Error).message}`)
   }
 }
@@ -89,7 +99,7 @@ export function init(address?: string | null, options: Options = {}): void {
  * no address, it was sent just before, or it repeats one and is counted with it.
  */
 export function capture(error: unknown, options?: CaptureOptions): string | undefined {
-  return client ? client.capture(error, options) : undefined
+  return our.client ? our.client.capture(error, options) : undefined
 }
 
 /**
@@ -97,24 +107,24 @@ export function capture(error: unknown, options?: CaptureOptions): string | unde
  * of it, to count how many people an error reached.
  */
 export function setUser(user: User | string | number | null): void {
-  quiet(() => client && client.setUser(user))
+  quiet(() => our.client && our.client.setUser(user))
 }
 
-/** A short value to search by. For this request, or outside of one for the whole process. */
+/** A short value shown with an error. For this request, or outside of one for the whole process. */
 export function setTag(name: string, value: unknown): void {
-  quiet(() => client && client.setTag(name, value))
+  quiet(() => our.client && our.client.setTag(name, value))
 }
 
 /** What the app just did. The last 100 of this request are sent with an error. */
 export function addBreadcrumb(message: string, more?: Partial<Breadcrumb>): void {
-  quiet(() => client && client.addBreadcrumb(message, more))
+  quiet(() => our.client && our.client.addBreadcrumb(message, more))
 }
 
 /** A piece of work of its own, for what is not a request: await webalert.scope('import-prices', async () => { ... }) */
 export function scope<T>(action: string, work: () => T): T {
-  const mine = new Scope(storage.getStore())
+  const mine = new Scope(our.storage.getStore())
   mine.action = action
-  return storage.run(mine, work)
+  return our.storage.run(mine, work)
 }
 
 /**
@@ -122,20 +132,20 @@ export function scope<T>(action: string, work: () => T): T {
  * as at the end of an AWS Lambda call.
  */
 export async function flush(timeout = EXIT_WAIT_MS): Promise<boolean> {
-  return client ? client.flush(timeout) : true
+  return our.client ? our.client.flush(timeout) : true
 }
 
 /** For the test command. @internal */
-export const _answer = (): number => (client ? client.lastAnswer : 0)
+export const _answer = (): number => (our.client ? our.client.lastAnswer : 0)
 
 // --- Sending ---
 
 function request(body: string): [typeof http, http.RequestOptions, Buffer] {
-  const { protocol, hostname, port, pathname } = new URL(target!.url)
+  const { protocol, hostname, port, pathname } = new URL(our.target!.url)
   const data = zlib.gzipSync(body, { level: 5 })
   return [protocol === 'http:' ? http : (https as any), {
     protocol, hostname: hostname.replace(/^\[|\]$/g, ''), port, path: pathname, method: 'POST', timeout: TIMEOUT_MS, headers: {
-      authorization: `Bearer ${target!.key}`, 'content-type': 'application/json', 'content-encoding': 'gzip',
+      authorization: `Bearer ${our.target!.key}`, 'content-type': 'application/json', 'content-encoding': 'gzip',
       'content-length': data.length, 'user-agent': `webalert-node/${VERSION}`,
     },
   }, data]
@@ -143,7 +153,7 @@ function request(body: string): [typeof http, http.RequestOptions, Buffer] {
 
 function post(body: string): Promise<Answer> {
   // Out of the request that had the error: its breadcrumbs are not about this
-  return storage.exit(() => new Promise((done) => {
+  return our.storage.exit(() => new Promise((done) => {
     const [module, options, data] = request(body)
     const req = module.request(options, (res) => {
       let said = ''
@@ -177,10 +187,10 @@ for (const [secure, options, data] of requests) {
 }`
 
 function sendLast(): void {
-  if (!client) return
-  const bodies = client.leftovers()
+  if (!our.client) return
+  const bodies = our.client.leftovers()
   // Sent twice is counted once
-  if (client.inFlight) bodies.unshift(client.inFlight)
+  if (our.client.inFlight) bodies.unshift(our.client.inFlight)
   if (!bodies.length) return
   const done = new Int32Array(new SharedArrayBuffer(4))
   const requests = bodies.map((body) => {
@@ -226,11 +236,9 @@ function addCode(errors: Raised[]): void {
 
 // --- Where errors are found without the app doing anything ---
 
-let installed = false
-
 function install(): void {
-  if (installed) return
-  installed = true
+  if (our.installed) return
+  our.installed = true
   for (const step of [uncaught, requests, outgoing, consoles, fastifyStarts]) quiet(step)
 }
 
@@ -262,7 +270,7 @@ function uncaught(): void {
 }
 
 function capture1(error: unknown, found: Parameters<Client['capture']>[1]): string | undefined {
-  return client ? client.capture(error, found) : undefined
+  return our.client ? our.client.capture(error, found) : undefined
 }
 
 function describe(req: http.IncomingMessage): Record<string, unknown> {
@@ -278,12 +286,12 @@ function requests(): void {
   for (const { prototype } of [http.Server, https.Server] as any[]) {
     const emit = prototype.emit
     prototype.emit = function (this: http.Server, name: string, req: any, ...rest: unknown[]) {
-      if (name !== 'request' || !client || storage.getStore()?.request) return emit.call(this, name, req, ...rest)
+      if (name !== 'request' || !our.client || our.storage.getStore()?.request) return emit.call(this, name, req, ...rest)
       for (const listener of this.listeners('request')) quiet(() => express(listener))
       const mine = new Scope()
       mine.request = () => describe(req)
       mine.action = () => `${req.method} ${route(req)}`
-      return storage.run(mine, () => emit.call(this, name, req, ...rest))
+      return our.storage.run(mine, () => emit.call(this, name, req, ...rest))
     }
   }
 }
@@ -301,8 +309,8 @@ function route(req: any): string {
 
 function outgoing(): void {
   const crumb = (method: string, url: string) => {
-    if (client && target && !target.url.startsWith(url.split('/', 3).join('/'))) {
-      client.addBreadcrumb(`${method} ${url.split('?')[0]}`, { kind: 'http' })
+    if (our.client && our.target && !our.target.url.startsWith(url.split('/', 3).join('/'))) {
+      our.client.addBreadcrumb(`${method} ${url.split('?')[0]}`, { kind: 'http' })
     }
   }
   diagnostics.subscribe('http.client.request.start', ({ request: r }: any) => {
@@ -317,7 +325,7 @@ function consoles(): void {
   for (const name of ['log', 'info', 'warn', 'error'] as const) {
     const before = console[name]
     console[name] = function (this: unknown, ...args: unknown[]) {
-      quiet(() => client && client.addBreadcrumb(args.slice(0, 5).map((a) => {
+      quiet(() => our.client && our.client.addBreadcrumb(args.slice(0, 5).map((a) => {
         const said = plain(a)
         return typeof said === 'string' ? said : JSON.stringify(said)
       }).join(' '), { kind: 'console', level: name === 'error' ? 'error' : name === 'warn' ? 'warning' : 'info' }))
@@ -334,18 +342,16 @@ function isAnswer(error: any): boolean {
   return typeof status === 'number' && status >= 300 && status < 500
 }
 
-const hooked = new WeakSet<object>()
-
 /**
  * Express is found by itself when the app is what listens: app.listen() or http.createServer(app). Call this for one
  * that is not, after its routes: webalert.express(app)
  */
 export function express(app: any): void {
-  if (!app || hooked.has(app) || typeof app.handle !== 'function' || typeof app.set !== 'function') return
+  if (!app || our.hooked.has(app) || typeof app.handle !== 'function' || typeof app.set !== 'function') return
   // Express 4 throws when its app.router is read
   const router = app._router || (typeof app.lazyrouter === 'function' ? null : app.router)
   if (!router || !Array.isArray(router.stack)) return
-  hooked.add(app)
+  our.hooked.add(app)
   app.use((error: any, req: any, _res: unknown, next: (error: unknown) => void) => {
     if (!isAnswer(error)) capture1(error, { handled: false, action: `${req.method} ${route(req)}` })
     next(error)
@@ -367,8 +373,8 @@ function fastifyStarts(): void {
 
 /** Fastify is found by itself when it is made after init(). Call this for one that was made before: webalert.fastify(app) */
 export function fastify(app: any): void {
-  if (!app || hooked.has(app) || typeof app.addHook !== 'function') return
-  hooked.add(app)
+  if (!app || our.hooked.has(app) || typeof app.addHook !== 'function') return
+  our.hooked.add(app)
   const found = (error: unknown, req: any) => {
     if (isAnswer(error)) return
     const path = req.routeOptions?.url ?? req.routerPath ?? String(req.url).split('?')[0]
@@ -391,12 +397,12 @@ export function fastify(app: any): void {
 
 /** Next.js 15 and later, in instrumentation.ts: export const onRequestError = webalert.onRequestError */
 export async function onRequestError(error: unknown, req?: any, context?: any): Promise<void> {
-  if (!client) return
+  if (!our.client) return
   const [path, query] = String(req?.path || '').split(/\?(.*)/s)
-  const mine = new Scope(storage.getStore())
+  const mine = new Scope(our.storage.getStore())
   const host = req?.headers?.host
   mine.request = () => ({ method: req?.method, url: host ? `http://${host}${path}` : path, query, headers: { ...req?.headers } })
-  storage.run(mine, () => capture1(error, {
+  our.storage.run(mine, () => capture1(error, {
     handled: false, action: `${req?.method || 'GET'} ${context?.routePath || path}`,
     extra: plain({ digest: (error as any)?.digest, router: context?.routerKind, type: context?.routeType }),
   }))

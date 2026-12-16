@@ -13,8 +13,8 @@ const webalert = require('@webalert/node')     // or: import * as webalert from 
 webalert.init('https://<key>@errors.web-alert.io/<app id>')
 ```
 
-The address is on the app's page in Webalert. You can also leave it out of your code and set `WEBALERT_ERRORS`. With
-no address nothing is sent, so leave it unset on your own machine.
+Webalert shows the address when you add your app under Errors. You can also leave it out of your code and set
+`WEBALERT_ERRORS`. With no address nothing is sent, so leave it unset on your own machine.
 
 Call `init()` first, before your app starts to listen.
 
@@ -43,6 +43,9 @@ export function register() {
 export const onRequestError = webalert.onRequestError
 ```
 
+Set `WEBALERT_ERRORS` where the app runs. This covers the Node.js runtime; on the Edge runtime nothing is sent. For errors
+in the page, add [`@webalert/browser`](https://www.npmjs.com/package/@webalert/browser).
+
 **An Express app that does not listen itself**, after its routes: `webalert.express(app)`. A Fastify app that was made
 before `init()`: `webalert.fastify(app)`.
 
@@ -52,7 +55,7 @@ before `init()`: `webalert.fastify(app)`.
 webalert.capture(error)                                   // one you caught
 webalert.capture('Stock is negative', { level: 'warning', extra: { sku } })
 webalert.setUser(user.id)                                 // for this request
-webalert.setTag('plan', 'business')                       // a short value to search by
+webalert.setTag('plan', 'business')                       // a short value shown with the error
 webalert.addBreadcrumb('cart was emptied')
 
 await webalert.scope('import-prices', async () => { ... })   // work that is not a request

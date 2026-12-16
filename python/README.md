@@ -13,8 +13,8 @@ import webalert
 webalert.init("https://<key>@errors.web-alert.io/<app id>")
 ```
 
-The address is on the app's page in Webalert. You can also leave it out of your code and set `WEBALERT_ERRORS`. With
-no address nothing is sent, so leave it unset on your own machine.
+Webalert shows the address when you add your app under Errors. You can also leave it out of your code and set
+`WEBALERT_ERRORS`. With no address nothing is sent, so leave it unset on your own machine.
 
 To see that it works:
 
@@ -38,7 +38,7 @@ For another framework, wrap the app: `application = webalert.wsgi(application)` 
 webalert.capture(error)                    # one you caught; with no argument, the one being handled
 webalert.capture("Stock is negative", level="warning", extra={"sku": sku})
 webalert.set_user(user.id)                 # for this request or task
-webalert.set_tag("plan", "business")       # a short value to search by
+webalert.set_tag("plan", "business")       # a short value shown with the error
 webalert.add_breadcrumb("cart was emptied")
 
 with webalert.scope("import-prices"):      # work that is neither a request nor a Celery task

@@ -21,7 +21,7 @@ def main() -> int:
     client = _client.client()
     if client is None:
         if len(sys.argv) < 2 and not os.environ.get("WEBALERT_ERRORS"):     # a wrong one was said by init()
-            print("Give the address from your app's page in Webalert, or set WEBALERT_ERRORS.\n"
+            print("Give the address Webalert showed when you added your app, or set WEBALERT_ERRORS.\n"
                   "It looks like https://<key>@errors.web-alert.io/<app id>")
         return 2
     try:

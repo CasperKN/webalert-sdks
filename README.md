@@ -21,7 +21,9 @@ an error before it is sent.
 ```sh
 sh python/run.sh                     # every Python from 3.8, with the oldest and newest frameworks (needs uv)
 (cd javascript && npm ci && npm run build && npm run test:node)
-sh javascript/browsers.sh            # Chromium, Firefox and WebKit, after the build (needs Docker)
+sh javascript/browsers.sh            # after the build: Chromium, Firefox and WebKit (needs Docker)
+sh javascript/next.sh 16             # ... a real Next.js app
+sh javascript/types.sh               # ... and the types in a strict TypeScript app
 ```
 
 ## Releasing

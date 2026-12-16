@@ -1,7 +1,7 @@
 // What is taken out of an event before it leaves the process or the page. Webalert does the same again when it
 // arrives, by the same rules: shared/scrub.json holds the cases every one of them must pass.
 
-export type Keep = 'cookies' | 'ip' | 'vars' | 'user'
+export type Keep = 'cookies' | 'ip' | 'user'
 
 const HIDDEN = '[hidden]'
 

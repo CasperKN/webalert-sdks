@@ -278,12 +278,12 @@ def init(address: Optional[str] = None, *, release: Optional[str] = None, commit
     """
     Start sending errors. Call it once, as early as you can.
 
-    address       From the app's page in Webalert. Without it, WEBALERT_ERRORS is read from the environment, and
+    address       Webalert shows it when you add your app. Without it, WEBALERT_ERRORS is read from the environment, and
                   when that is empty too nothing is sent: leave it out on your own machine.
     release       The version that runs. Read from the environment when you leave it out, as are commit and
                   environment.
     server        The host's name, as Webalert's agent reports it.
-    tags          Short values on every error, to search by.
+    tags          Short values shown with every error.
     keep          What not to take out before sending: "cookies", "ip", "vars" (local variables) and "user" (e-mail
                   addresses in text). Passwords, tokens, keys and card numbers are always taken out.
     before_send   Called with the event and the error. Change the event and return it, or return None to not send it.
@@ -299,6 +299,7 @@ def init(address: Optional[str] = None, *, release: Optional[str] = None, commit
     try:
         if isinstance(keep, str):
             keep = (keep,)
+        keep = tuple(keep)
         unknown = [k for k in keep if k not in _scrub.KEEP]
         if unknown:
             logger.warning("webalert: keep takes %s, not %s", ", ".join(_scrub.KEEP), ", ".join(map(str, unknown)))
@@ -355,7 +356,7 @@ def set_user(user: Any) -> None:
 
 @quiet
 def set_tag(name: str, value: Any) -> None:
-    """A short value to search by. For this request or task, or outside of one for the whole process."""
+    """A short value shown with an error. For this request or task, or outside of one for the whole process."""
     current().tags[str(name)] = value
 
 

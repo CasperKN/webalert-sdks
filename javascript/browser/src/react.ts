@@ -1,3 +1,4 @@
+'use client'
 import { capture } from '@webalert/browser'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 

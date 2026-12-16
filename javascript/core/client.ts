@@ -50,7 +50,7 @@ export interface Options {
   commit?: string
   /** Where it runs: "production" when left out. */
   environment?: string
-  /** Short values on every error, to search by. */
+  /** Short values shown with every error. */
   tags?: Record<string, unknown>
   /**
    * What not to take out before sending: "cookies", "ip" and "user" (e-mail addresses in text). Passwords, tokens,
