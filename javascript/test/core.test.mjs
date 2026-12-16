@@ -25,6 +25,7 @@ test('hostile text does not take long', () => {
     scrubText(c.repeat(8000 / c.length), new Set())
     parseStack(`    at ${c.repeat(1900 / c.length)}\n`.repeat(50))
     parseStack(`${c.repeat(1900 / c.length)}@x\n`.repeat(50))
+    parseStack(`at ${c.repeat(200000 / c.length)}x\n`)
     const took = performance.now() - began
     assert.ok(took < 300, `${JSON.stringify(c)} took ${took} ms`)
   }

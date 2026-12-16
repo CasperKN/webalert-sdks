@@ -22,19 +22,19 @@ const FRAMES_HALF = 50
 
 // Chrome, Edge, Node:  at create (/app/orders.js:4:7)   at async new Orders [as x] (file:///app/orders.js:4:7)
 //                      at /app/orders.js:4:7            at create (eval at run (/app/a.js:1:2), <anonymous>:3:4)
-const V8 = /^\s*at (?:(.+?) ?\((?:eval at .+, )?(.+?)(?::(\d+))?(?::(\d+))?\)|(?:async )?(.+?):(\d+):(\d+))\s*$/
+const V8 = /^at (?:(.+?) ?\((?:eval at .+, )?(.+?)(?::(\d+))?(?::(\d+))?\)|(?:async )?(.+?):(\d+):(\d+))$/
 // Firefox, Safari:     create@https://shop.example/a.js:4:7
-const GECKO = /^\s*(?:([^@]*)@)?((?:[a-z][a-z-]*:\/\/|\/|\[native).*?)(?::(\d+))?(?::(\d+))?\s*$/i
+const GECKO = /^(?:([^@]*)@)?((?:[a-z][a-z-]*:\/\/|\/|\[native).*?)(?::(\d+))?(?::(\d+))?$/i
 
 // What a browser calls code that is in no function
 const NOBODY = /^(?:<anonymous>|\?|(?:global|module|eval) code)$/
 
 export function parseStack(stack: string): Frame[] {
   const out: Frame[] = []
-  const lines = stack.split('\n')
-  const v8 = lines.some((l) => /^\s*at .*(?::\d+|\))\s*$/.test(l))
-  for (const line of lines.slice(0, 500)) {
-    if (line.length > 2000) continue
+  // Trimmed and cut to size before any pattern sees it: the text can be anyone's, and a page must not wait for it
+  const lines = stack.split('\n', 500).map((l) => l.trim()).filter((l) => l && l.length <= 2000)
+  const v8 = lines.some((l) => /^at .*(?::\d+|\))$/.test(l))
+  for (const line of lines) {
     const m = (v8 ? V8 : GECKO).exec(line)
     if (!m) continue
     let func = m[1]
