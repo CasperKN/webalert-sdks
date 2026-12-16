@@ -3,7 +3,7 @@ requires = ["hatchling>=1.21"]
 build-backend = "hatchling.build"
 
 [project]
-name = "webalert"
+name = "webalert-sdk"
 dynamic = ["version"]
 description = "Sends your app's errors to Webalert. One line to set up, no dependencies."
 readme = "README.md"
@@ -40,6 +40,10 @@ Changelog = "https://github.com/CasperKN/webalert-sdks/blob/main/python/CHANGELO
 
 [tool.hatch.version]
 path = "src/webalert/_version.py"
+
+# Installed as webalert-sdk, imported as webalert
+[tool.hatch.build.targets.wheel]
+packages = ["src/webalert"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "README.md", "CHANGELOG.md", "LICENSE"]

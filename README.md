@@ -4,7 +4,7 @@ Send your app's errors to [Webalert](https://web-alert.io). One line to set up, 
 
 | | Install | Finds by itself |
 |---|---|---|
-| [Python](python/) | `pip install webalert` | Django, Flask, FastAPI, Starlette, Celery |
+| [Python](python/) | `pip install webalert-sdk` | Django, Flask, FastAPI, Starlette, Celery |
 | [Node.js](javascript/node/) | `npm install @webalert/node` | Express, Fastify |
 | [Browser](javascript/browser/) | `npm install @webalert/browser` | Uncaught errors, with parts for React and Vue |
 

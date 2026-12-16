@@ -1,10 +1,10 @@
-# webalert
+# webalert-sdk
 
 Sends your Python app's errors to [Webalert](https://web-alert.io). One line to set up, no dependencies, Python 3.8 and
 later.
 
 ```sh
-pip install webalert
+pip install webalert-sdk
 ```
 
 ```python
