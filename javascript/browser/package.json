@@ -22,5 +22,5 @@
   "files": ["dist", "CHANGELOG.md"],
   "peerDependencies": { "react": ">=16.8" },
   "peerDependenciesMeta": { "react": { "optional": true } },
-  "publishConfig": { "access": "public", "provenance": true }
+  "publishConfig": { "access": "public" }
 }
