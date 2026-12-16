@@ -9,6 +9,8 @@ export interface Frame {
   code?: string
   before?: string[]
   after?: string[]
+  /** Which source map is the file's, when its build said so (@webalert/sourcemaps). */
+  debug_id?: string
 }
 
 export interface Raised {

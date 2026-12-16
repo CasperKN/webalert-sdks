@@ -1,12 +1,12 @@
 // Builds both packages into node/dist and browser/dist: node build.mjs (after tsc has checked the types)
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 
 const version = (p) => JSON.parse(readFileSync(`${p}/package.json`)).version
 const options = (p) => ({ bundle: true, define: { VERSION: JSON.stringify(version(p)) }, legalComments: 'none', logLevel: 'warning' })
-for (const p of ['node', 'browser']) rmSync(`${p}/dist`, { recursive: true, force: true })
+for (const p of ['node', 'browser', 'sourcemaps']) rmSync(`${p}/dist`, { recursive: true, force: true })
 
 await build({ ...options('node'), entryPoints: ['node/src/index.ts'], outfile: 'node/dist/index.cjs', platform: 'node', target: 'node18', format: 'cjs' })
 await build({ ...options('node'), entryPoints: ['node/src/edge.ts'], outfile: 'node/dist/edge.mjs', format: 'esm' })
@@ -18,6 +18,15 @@ writeFileSync('node/dist/index.mjs', `import webalert from './index.cjs'\nexport
 const browser = { ...options('browser'), target: 'es2020', minify: true, external: ['@webalert/browser', 'react'] }
 await build({ ...browser, entryPoints: ['index', 'react', 'vue'].map((n) => `browser/src/${n}.ts`), outdir: 'browser/dist', format: 'esm' })
 await build({ ...browser, entryPoints: ['browser/src/index.ts'], outfile: 'browser/dist/webalert.min.js', format: 'iife', globalName: 'webalert' })
+
+const tool = { ...options('sourcemaps'), platform: 'node', target: 'node18' }
+const parts = ['index', 'vite', 'webpack'].map((n) => `sourcemaps/src/${n}.ts`)
+await build({ ...tool, entryPoints: parts, outdir: 'sourcemaps/dist', format: 'esm', outExtension: { '.js': '.mjs' } })
+// require('@webalert/sourcemaps/webpack') is the plugin itself
+const itself = { js: 'if (module.exports.default) module.exports = Object.assign(module.exports.default, { default: module.exports.default });' }
+await build({ ...tool, entryPoints: parts, outdir: 'sourcemaps/dist', format: 'cjs', outExtension: { '.js': '.cjs' }, footer: itself })
+await build({ ...tool, entryPoints: ['sourcemaps/src/cli.ts'], outfile: 'sourcemaps/dist/cli.cjs', format: 'cjs', banner: { js: '#!/usr/bin/env node' } })
+chmodSync('sourcemaps/dist/cli.cjs', 0o755)
 
 // Types: what tsc makes of everything, with each package's own copy of the core
 rmSync('types', { recursive: true, force: true })
@@ -32,6 +41,13 @@ for (const p of ['node', 'browser']) {
   copyFileSync('../LICENSE', `${p}/LICENSE`)
 }
 writeFileSync('node/dist/index.d.mts', `${readFileSync('node/dist/index.d.ts', 'utf8')}import * as webalert from './index.mjs'\nexport default webalert\n`)
+for (const n of ['index', 'vite', 'webpack', 'upload', 'maps', 'dir']) {
+  const text = readFileSync(`types/sourcemaps/src/${n}.d.ts`, 'utf8')
+  for (const [to, js] of [['ts', 'js'], ['mts', 'mjs']]) {
+    writeFileSync(`sourcemaps/dist/${n}.d.${to}`, text.replace(/(['"])\.\/(\w+)\1/g, `$1./$2.${js}$1`))
+  }
+}
+copyFileSync('../LICENSE', 'sourcemaps/LICENSE')
 rmSync('types', { recursive: true, force: true })
 
 const size = gzipSync(readFileSync('browser/dist/webalert.min.js'), { level: 9 }).length

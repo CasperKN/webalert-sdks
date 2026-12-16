@@ -8,6 +8,8 @@ Send your app's errors to [Webalert](https://web-alert.io). One line to set up, 
 | [Node.js](javascript/node/) | `npm install @webalert/node` | Express, Fastify |
 | [Browser](javascript/browser/) | `npm install @webalert/browser` | Uncaught errors, with parts for React and Vue |
 
+[`@webalert/sourcemaps`](javascript/sourcemaps/) uploads a website's source maps, so its errors show your own code.
+
 Each package's README says what is sent, what never is, and what it does to your app.
 
 Something wrong? [Open an issue](https://github.com/CasperKN/webalert-sdks/issues), or write to contact@web-alert.io.
@@ -23,6 +25,7 @@ sh python/run.sh                     # every Python from 3.8, with the oldest an
 (cd javascript && npm ci && npm run build && npm run test:node)
 sh javascript/browsers.sh            # after the build: Chromium, Firefox and WebKit (needs Docker)
 sh javascript/next.sh 16             # ... a real Next.js app
+sh javascript/maps.sh vite           # ... a build that uploads its source maps: vite, webpack, next or command
 sh javascript/types.sh               # ... and the types in a strict TypeScript app
 ```
 

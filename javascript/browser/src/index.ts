@@ -1,6 +1,7 @@
 import {
   type Answer, type Breadcrumb, type CaptureOptions, Client, type Event, type Level, type Options, readAddress, type User,
 } from '../../core/client'
+import { parseStack, type Raised } from '../../core/stack'
 
 export type { Breadcrumb, CaptureOptions, Event, Level, Options, User }
 
@@ -39,7 +40,7 @@ export function init(address: string | null | undefined, options: Options = {}):
     url = `${to}?key=${key}`
     send = send || (window.fetch && window.fetch.bind(window))
     const made: Client = new Client({
-      name: 'javascript', sdk: `webalert-browser ${VERSION}`, named: false, queueMax: 100, post, say,
+      name: 'javascript', sdk: `webalert-browser ${VERSION}`, named: false, queueMax: 100, frames: addMaps, post, say,
       scope: () => made.process,
       later: (ms, then) => {
         const timer = setTimeout(then, ms)
@@ -89,6 +90,25 @@ export function addBreadcrumb(message: string, more?: Partial<Breadcrumb>): void
 /** Wait until what is queued is sent, at most `timeout` ms. */
 export async function flush(timeout?: number): Promise<boolean> {
   return client ? client.flush(timeout) : true
+}
+
+// --- Source maps ---
+
+// What each built file said when it ran, as @webalert/sourcemaps made it: the stack of an error in it, and its id
+const ids = new Map<string, string>()
+let read = 0
+
+function addMaps(errors: Raised[]): void {
+  quiet(() => {
+    const said: Record<string, string> = (globalThis as any).__webalertMaps || {}
+    const stacks = Object.keys(said)
+    for (const stack of stacks.slice(read)) {
+      const at = parseStack(stack).pop()
+      if (at) ids.set(at.file, said[stack])
+    }
+    read = stacks.length
+    if (ids.size) for (const { frames } of errors) for (const f of frames) f.debug_id = ids.get(f.file)
+  })
 }
 
 // --- Sending ---
