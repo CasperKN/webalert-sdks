@@ -71,6 +71,11 @@ webalert.addBreadcrumb('coupon was added')
 
 Passwords, tokens, keys and card numbers are always taken out, from addresses too, before anything leaves the page.
 
+## Your own code in the errors
+
+A published website is minified, and so are its errors. [`@webalert/sourcemaps`](https://www.npmjs.com/package/@webalert/sourcemaps)
+uploads your source maps when you build, and each error shows the lines you wrote.
+
 ## What it does to your page
 
 - It never throws into your page, never makes it wait, and sets no cookie.

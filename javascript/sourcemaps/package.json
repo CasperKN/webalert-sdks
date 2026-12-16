@@ -1,0 +1,25 @@
+{
+  "name": "@webalert/sourcemaps",
+  "version": "1.0.0",
+  "description": "Uploads your website's source maps to Webalert, so its errors show your own code. For Vite, webpack and any other build.",
+  "license": "MIT",
+  "author": "Webalert <contact@web-alert.io>",
+  "homepage": "https://web-alert.io/docs",
+  "repository": { "type": "git", "url": "git+https://github.com/CasperKN/webalert-sdks.git", "directory": "javascript/sourcemaps" },
+  "bugs": "https://github.com/CasperKN/webalert-sdks/issues",
+  "keywords": ["errors", "error tracking", "source maps", "vite", "webpack"],
+  "type": "commonjs",
+  "main": "./dist/index.cjs",
+  "types": "./dist/index.d.ts",
+  "typesVersions": { "*": { "vite": ["./dist/vite.d.ts"], "webpack": ["./dist/webpack.d.ts"] } },
+  "exports": {
+    ".": { "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" }, "require": { "types": "./dist/index.d.ts", "default": "./dist/index.cjs" } },
+    "./vite": { "import": { "types": "./dist/vite.d.mts", "default": "./dist/vite.mjs" }, "require": { "types": "./dist/vite.d.ts", "default": "./dist/vite.cjs" } },
+    "./webpack": { "import": { "types": "./dist/webpack.d.mts", "default": "./dist/webpack.mjs" }, "require": { "types": "./dist/webpack.d.ts", "default": "./dist/webpack.cjs" } },
+    "./package.json": "./package.json"
+  },
+  "bin": { "webalert-sourcemaps": "dist/cli.cjs" },
+  "files": ["dist", "CHANGELOG.md"],
+  "engines": { "node": ">=18" },
+  "publishConfig": { "access": "public" }
+}

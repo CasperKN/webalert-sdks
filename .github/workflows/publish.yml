@@ -9,7 +9,7 @@ on:
         description: Which one
         type: choice
         required: true
-        options: ["python", "node", "browser"]
+        options: ["python", "node", "browser", "sourcemaps"]
 
 permissions:
   contents: read

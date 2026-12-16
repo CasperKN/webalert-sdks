@@ -5,7 +5,7 @@
   "scripts": {
     "build": "tsc && node build.mjs",
     "test": "npm run build && node --test --test-concurrency=4 test/",
-    "test:node": "node --test --test-concurrency=4 test/node.test.mjs test/core.test.mjs"
+    "test:node": "node --test --test-concurrency=4 test/node.test.mjs test/core.test.mjs test/sourcemaps.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
