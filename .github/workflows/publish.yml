@@ -1,0 +1,50 @@
+name: Publish
+
+# By hand, from main. A stolen key would put code in other people's production, so there is none: PyPI and npm trust this
+# workflow itself (trusted publishing), and the environment "release" asks a maintainer before the last step.
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Which one
+        type: choice
+        required: true
+        options: ["python", "node", "browser"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  publish:
+    name: Publish ${{ inputs.package }}
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build (Python)
+        if: inputs.package == 'python'
+        run: pipx run build --outdir dist python
+      - name: Publish (Python)
+        if: inputs.package == 'python'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.package != 'python'
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - name: Build and publish (npm)
+        if: inputs.package != 'python'
+        working-directory: javascript
+        run: npm ci && npm run build && cd "$PACKAGE" && npm publish
+        env:
+          PACKAGE: ${{ inputs.package }}

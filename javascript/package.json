@@ -1,0 +1,24 @@
+{
+  "name": "webalert-sdks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "test": "npm run build && node --test --test-concurrency=4 test/",
+    "test:node": "node --test --test-concurrency=4 test/node.test.mjs test/core.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "esbuild": "^0.25.0",
+    "express": "^5.0.0",
+    "express4": "npm:express@^4.21.0",
+    "fastify": "^5.0.0",
+    "fastify4": "npm:fastify@^4.28.0",
+    "playwright": "^1.50.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.0",
+    "vue": "^3.5.0"
+  }
+}

@@ -1,0 +1,33 @@
+# Webalert SDKs
+
+Send your app's errors to [Webalert](https://web-alert.io). One line to set up, and no dependencies.
+
+| | Install | Finds by itself |
+|---|---|---|
+| [Python](python/) | `pip install webalert` | Django, Flask, FastAPI, Starlette, Celery |
+| [Node.js](javascript/node/) | `npm install @webalert/node` | Express, Fastify |
+| [Browser](javascript/browser/) | `npm install @webalert/browser` | Uncaught errors, with parts for React and Vue |
+
+Each package's README says what is sent, what never is, and what it does to your app.
+
+Something wrong? [Open an issue](https://github.com/CasperKN/webalert-sdks/issues), or write to contact@web-alert.io.
+For a security problem, see [SECURITY.md](SECURITY.md).
+
+## Working on them
+
+`javascript/core/` is what the two JavaScript packages share. `shared/scrub.json` holds what every SDK must take out of
+an error before it is sent.
+
+```sh
+sh python/run.sh                     # every Python from 3.8, with the oldest and newest frameworks (needs uv)
+(cd javascript && npm ci && npm run build && npm run test:node)
+sh javascript/browsers.sh            # Chromium, Firefox and WebKit, after the build (needs Docker)
+```
+
+## Releasing
+
+Raise the version (`python/src/webalert/_version.py`, or the package's `package.json`), write its changelog, merge, and
+start the workflow "Publish". It runs every test, builds, and waits for a maintainer to approve. PyPI and npm trust that
+workflow itself, so there is no publishing key to steal.
+
+MIT license.

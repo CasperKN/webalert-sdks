@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "webalert"
+dynamic = ["version"]
+description = "Sends your app's errors to Webalert. One line to set up, no dependencies."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.8"
+authors = [{ name = "Webalert", email = "contact@web-alert.io" }]
+keywords = ["errors", "error tracking", "exceptions", "monitoring", "django", "flask", "fastapi", "celery"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Framework :: Celery",
+    "Framework :: Django",
+    "Framework :: FastAPI",
+    "Framework :: Flask",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: System :: Monitoring",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://web-alert.io"
+Documentation = "https://web-alert.io/docs"
+Source = "https://github.com/CasperKN/webalert-sdks"
+Changelog = "https://github.com/CasperKN/webalert-sdks/blob/main/python/CHANGELOG.md"
+
+[tool.hatch.version]
+path = "src/webalert/_version.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider -p no:threadexception"

@@ -1,0 +1,36 @@
+{
+  "text": [
+    {"in": "login with token=abc123 failed", "out": "login with token=[hidden] failed"},
+    {"in": "password: hunter22!", "out": "password: [hidden]"},
+    {"in": "invalid token: unexpected end", "out": "invalid token: unexpected end"},
+    {"in": "{\"api_key\": \"k-1 2\", \"shop\": 4}", "out": "{\"api_key\": [hidden], \"shop\": 4}"},
+    {"in": "{'client_secret': 'a b'}", "out": "{'client_secret': [hidden]}"},
+    {"in": "postgres://shop:s3cret@db.internal:5432/shop", "out": "postgres://[hidden]@db.internal:5432/shop"},
+    {"in": "Authorization: Bearer abcdefgh.ijkl", "out": "Authorization: [hidden] [hidden]"},
+    {"in": "sent Basic dXNlcjpwYXNz", "out": "sent Basic [hidden]"},
+    {"in": "jwt eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl end", "out": "jwt [hidden] end"},
+    {"in": "key sk_live_abcdefghij1234 was refused", "out": "key [hidden] was refused"},
+    {"in": "AKIAIOSFODNN7EXAMPLE", "out": "[hidden]"},
+    {"in": "card 4242 4242 4242 4242 declined", "out": "card [hidden] declined"},
+    {"in": "order 4242424242424241 declined", "out": "order 4242424242424241 declined"},
+    {"in": "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY----- x", "out": "[hidden] x"},
+    {"in": "mail to jo.b+1@shop.example.dk bounced", "out": "mail to [e-mail] bounced"},
+    {"in": "mail to jo@shop.dk bounced", "keep": ["user"], "out": "mail to jo@shop.dk bounced"},
+    {"in": "from 8.8.8.8 to 10.0.0.5 and 192.168.1.4 and 127.0.0.1", "out": "from [ip] to 10.0.0.5 and 192.168.1.4 and 127.0.0.1"},
+    {"in": "from 8.8.8.8", "keep": ["ip"], "out": "from 8.8.8.8"},
+    {"in": "version 1.2.3.4.5 and 999.1.1.1", "out": "version 1.2.3.4.5 and 999.1.1.1"},
+    {"in": "from 2a00:1450:400f:80d::200e to fe80::1 and ::1 at 12:30:45", "out": "from [ip] to fe80::1 and ::1 at 12:30:45"},
+    {"in": "NoPriceFound", "out": "NoPriceFound"},
+    {"in": "token = get_token()", "out": "token = [hidden]()"},
+    {"in": "https://shop.example/reset?token=abc&shop=4", "out": "https://shop.example/reset?token=[hidden]&shop=4"}
+  ],
+  "value": [
+    {"in": {"password": "x", "Authorization": "Bearer y", "shop": 4}, "out": {"password": "[hidden]", "Authorization": "[hidden]", "shop": 4}},
+    {"in": {"password": null, "token": ""}, "out": {"password": null, "token": ""}},
+    {"in": {"max_tokens": 5, "tokens_used": 7, "session_id": "a", "X-CSRF": "b"}, "out": {"max_tokens": 5, "tokens_used": 7, "session_id": "[hidden]", "X-CSRF": "[hidden]"}},
+    {"in": {"Cookie": "a=b", "X-Forwarded-For": "8.8.8.8"}, "out": {"Cookie": "[hidden]", "X-Forwarded-For": "[hidden]"}},
+    {"in": {"Cookie": "a=b", "X-Forwarded-For": "8.8.8.8"}, "keep": ["cookies", "ip"], "out": {"Cookie": "a=b", "X-Forwarded-For": "8.8.8.8"}},
+    {"in": [["authorization", "x"], ["accept", "y"]], "out": [["authorization", "[hidden]"], ["accept", "y"]]},
+    {"in": {"a": [{"pin": 1234}], "n": 4242424242424242, "m": 1700000000000}, "out": {"a": [{"pin": "[hidden]"}], "n": "[hidden]", "m": 1700000000000}}
+  ]
+}

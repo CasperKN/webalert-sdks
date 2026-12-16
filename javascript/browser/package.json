@@ -1,0 +1,26 @@
+{
+  "name": "@webalert/browser",
+  "version": "1.0.0",
+  "description": "Sends your website's errors to Webalert. One line to set up, no dependencies.",
+  "license": "MIT",
+  "author": "Webalert <contact@web-alert.io>",
+  "homepage": "https://web-alert.io/docs",
+  "repository": { "type": "git", "url": "git+https://github.com/CasperKN/webalert-sdks.git", "directory": "javascript/browser" },
+  "bugs": "https://github.com/CasperKN/webalert-sdks/issues",
+  "keywords": ["errors", "error tracking", "javascript", "monitoring", "react", "vue"],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./react": { "types": "./dist/react.d.ts", "default": "./dist/react.js" },
+    "./vue": { "types": "./dist/vue.d.ts", "default": "./dist/vue.js" },
+    "./webalert.min.js": "./dist/webalert.min.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "CHANGELOG.md"],
+  "peerDependencies": { "react": ">=16.8" },
+  "peerDependenciesMeta": { "react": { "optional": true } },
+  "publishConfig": { "access": "public", "provenance": true }
+}

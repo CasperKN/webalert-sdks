@@ -1,0 +1,25 @@
+{
+  "name": "@webalert/node",
+  "version": "1.0.0",
+  "description": "Sends your Node.js app's errors to Webalert. One line to set up, no dependencies.",
+  "license": "MIT",
+  "author": "Webalert <contact@web-alert.io>",
+  "homepage": "https://web-alert.io/docs",
+  "repository": { "type": "git", "url": "git+https://github.com/CasperKN/webalert-sdks.git", "directory": "javascript/node" },
+  "bugs": "https://github.com/CasperKN/webalert-sdks/issues",
+  "keywords": ["errors", "error tracking", "exceptions", "monitoring", "express", "fastify", "nextjs"],
+  "engines": { "node": ">=18" },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
+      "require": { "types": "./dist/index.d.ts", "default": "./dist/index.cjs" }
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": { "webalert-node": "dist/test.cjs" },
+  "files": ["dist", "CHANGELOG.md"],
+  "publishConfig": { "access": "public", "provenance": true }
+}
