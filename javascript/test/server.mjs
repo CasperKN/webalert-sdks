@@ -53,12 +53,15 @@ const dirs = []
 process.on('exit', () => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 /** Run a program of its own, with the packages installed as an app has them. {code, out, err} */
-export function run(source, { name = 'app.mjs', env = {}, args = [] } = {}) {
+export function run(source, { name = 'app.mjs', env = {}, args = [], files = {} } = {}) {
   const dir = mkdtempSync(join(ROOT, 'test', '.app-'))
   dirs.push(dir)
   mkdirSync(join(dir, 'node_modules', '@webalert'), { recursive: true })
   symlinkSync(join(ROOT, 'node'), join(dir, 'node_modules', '@webalert', 'node'))
-  writeFileSync(join(dir, name), source)
+  for (const [file, text] of Object.entries({ ...files, [name]: source })) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true })
+    writeFileSync(join(dir, file), text)
+  }
   const child = spawn(process.execPath, [...args, join(dir, name)], { cwd: dir, env: { ...process.env, WEBALERT_ERRORS: '', NODE_ENV: '', ...env } })
   let out = ''
   let err = ''

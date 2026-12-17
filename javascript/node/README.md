@@ -46,6 +46,10 @@ export const onRequestError = webalert.onRequestError
 Set `WEBALERT_ERRORS` where the app runs. This covers the Node.js runtime; on the Edge runtime nothing is sent. For errors
 in the page, add [`@webalert/browser`](https://www.npmjs.com/package/@webalert/browser).
 
+**Code that is built** (Next.js, esbuild, tsup) shows the code you wrote when its source maps are on the server, beside
+the built files. Next.js 16 puts them there by itself. Next.js 15 does with `experimental: { serverSourceMaps: true }`, and
+esbuild and tsup with `--sourcemap`. Maps over 10 MB are not read.
+
 **An Express app that does not listen itself**, after its routes: `webalert.express(app)`. A Fastify app that was made
 before `init()`: `webalert.fastify(app)`.
 
@@ -83,7 +87,9 @@ bodies are never read.
 
 ## What it does to your app
 
-- It never throws into your app, and never makes a request wait.
+- It never throws into your app, and never makes a request wait for Webalert.
+- The source map of a built file is read when an error first needs it: some 25 ms for one of 8 MB. Reading them takes at most
+  about 0.2 seconds of a minute.
 - Node still prints an uncaught error and ends with the same exit code as without it.
 - At most 100 errors wait to be sent. More than that are dropped, and your log says how many.
 - The same error is sent five times a minute. After that it is counted, and the count is sent.

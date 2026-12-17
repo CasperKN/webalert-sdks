@@ -10,7 +10,8 @@ import {
   type Answer, type Breadcrumb, type CaptureOptions, Client, type Event, type Level, type Options as CoreOptions, plain,
   readAddress, Scope, type User,
 } from '../../core/client'
-import type { Raised } from '../../core/stack'
+import type { Frame, Raised } from '../../core/stack'
+import { unbuild } from './maps'
 
 export type { Breadcrumb, CaptureOptions, Event, Level, User }
 
@@ -36,11 +37,19 @@ interface Ours {
   installed: boolean
   storage: AsyncLocalStorage<Scope>
   hooked: WeakSet<object>
+  left: WeakMap<object, Left>
+}
+/** The scope an error came out of, and the one around it. */
+interface Left {
+  scope: Scope
+  around?: Scope
 }
 const all = globalThis as unknown as Record<symbol, Ours | undefined>
 const our: Ours = (all[Symbol.for('@webalert/node')] ??= {
-  client: null, target: null, installed: false, storage: new AsyncLocalStorage(), hooked: new WeakSet(),
+  client: null, target: null, installed: false, storage: new AsyncLocalStorage(), hooked: new WeakSet(), left: new WeakMap(),
 })
+// Made by 1.0.0, when an app has both
+our.left ??= new WeakMap()
 
 const say = console.warn.bind(console)
 
@@ -77,6 +86,11 @@ export function init(address?: string | null, options: Options = {}): void {
     our.client = new Client({
       name: 'node', runtime: `Node.js ${process.versions.node}`, sdk: `webalert-node ${VERSION}`, named: true,
       queueMax: 100, frames: addCode, post, say, scope: () => our.storage.getStore() || our.client!.process,
+      left: (error) => {
+        const left = our.left.get(error)
+        our.left.delete(error)
+        return left && left.scope
+      },
       later: (ms, then, hold) => {
         const timer = setTimeout(then, ms)
         if (!hold) timer.unref()
@@ -122,9 +136,33 @@ export function addBreadcrumb(message: string, more?: Partial<Breadcrumb>): void
 
 /** A piece of work of its own, for what is not a request: await webalert.scope('import-prices', async () => { ... }) */
 export function scope<T>(action: string, work: () => T): T {
-  const mine = new Scope(our.storage.getStore())
+  const around = our.storage.getStore()
+  const mine = new Scope(around)
   mine.action = action
-  return our.storage.run(mine, work)
+  if (!our.client) return our.storage.run(mine, work)
+  let result: T
+  try {
+    result = our.storage.run(mine, work)
+  } catch (error) {
+    // Node prints the line an uncaught error was last thrown from, which would be this one and not the app's. It leaves
+    // that out when the line has these words. The trace below it is the app's own either way
+    throw leaving(error, mine, around, 'node-do-not-add-exception-line')
+  }
+  // Only a plain promise: one that can do more, or that starts when it is asked, must stay what it is
+  if (!(result instanceof Promise) || Object.getPrototypeOf(result) !== Promise.prototype || Object.getOwnPropertyNames(result).length) return result
+  return result.then(undefined, (error) => Promise.reject(leaving(error, mine, around))) as T
+}
+
+/** An error that leaves a scope is most often caught outside it, and is still about what the scope was. */
+function leaving(error: unknown, scope: Scope, around?: Scope, _?: string): unknown {
+  quiet(() => {
+    if (!error || typeof error !== 'object') return
+    const left = our.left.get(error)
+    // Out of one scope into the one around it: the inner one says more
+    if (left && left.around === scope) left.around = around
+    else our.left.set(error, { scope, around })
+  })
+  return error
 }
 
 /**
@@ -220,10 +258,13 @@ function linesOf(file: string): string[] | null {
   return lines
 }
 
+const isOurs = (f: Frame) => /^(?:\/|[a-z]:[\\/])/i.test(f.file) && !/[\\/]node_modules[\\/]/.test(f.file)
+
 function addCode(errors: Raised[]): void {
+  const done = quiet(() => unbuild(errors, isOurs, linesOf))
   for (const { frames } of errors) {
     for (const f of frames) {
-      if (!f.line || !/^(?:\/|[a-z]:[\\/])/i.test(f.file) || /[\\/]node_modules[\\/]/.test(f.file)) continue
+      if (!f.line || !isOurs(f) || done?.has(f)) continue
       const lines = linesOf(f.file)
       if (!lines || f.line > lines.length) continue
       const cut = (from: number, to: number) => lines.slice(Math.max(from, 0), to).map((l) => l.slice(0, 400))

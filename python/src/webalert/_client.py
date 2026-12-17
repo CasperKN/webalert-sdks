@@ -9,7 +9,7 @@ import time
 import uuid
 from collections import OrderedDict, deque
 from contextlib import contextmanager
-from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Union
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 from urllib.parse import urlsplit
 
 from . import _frames, _scrub
@@ -21,6 +21,7 @@ EXIT_WAIT_S = 2.0
 # The same error over and over: sent this many times in REPEAT_S, then counted and sent as one with its count
 REPEAT_SENT, REPEAT_S, REPEATS_MAX, COUNT_MAX = 5, 60, 500, 10_000
 SEEN_S = 10
+LEFT_MAX = 200
 TEXT_MAX, DEPTH_MAX, ITEMS_MAX = 2_000, 5, 100
 LEVELS = ("fatal", "error", "warning", "info")
 
@@ -46,6 +47,9 @@ class Scope:
 _process = Scope()
 _scope = contextvars.ContextVar("webalert_scope", default=None)  # type: contextvars.ContextVar
 _busy = threading.local()
+# The scopes that errors left, and the scope around each. The error itself holds only the key: the app may pickle, copy
+# or show it, and it must not bring more along
+_left = OrderedDict()  # type: OrderedDict
 
 
 def current() -> Scope:
@@ -152,6 +156,7 @@ class Client:
         if repeat is None:
             return None
         scope = current()
+        left = came_from(error)
         event = dict(self.always)
         event.update(id=str(uuid.uuid4()), time=time.time(), level=level if level in LEVELS else "error")
         if handled is not None:
@@ -160,15 +165,19 @@ class Client:
             event["errors"] = _frames.errors(error, "vars" in self.keep)
         if message:
             event["message"] = str(message)[:_frames.MESSAGE_MAX]
-        user = fields.pop("user", None) or scope.user or _process.user
+        user = fields.pop("user", None) or (left and left.user) or scope.user or _process.user
         if user:
             event["user"] = _user(user)
-        event["action"] = fields.pop("action", None) or _asked(scope.action)
-        event["request"] = plain(_asked(scope.request))
+        action = fields.pop("action", None)
+        event["action"] = (left and _asked(left.action)) or action or _asked(scope.action)
+        event["request"] = plain(_asked((left and left.request) or scope.request))
         tags = dict(_process.tags, **scope.tags)
+        tags.update(left.tags if left else {})
         tags.update(fields.pop("tags", None) or {})
         event["tags"] = {str(k)[:64]: str(v)[:200] for k, v in tags.items() if v is not None}
         crumbs = list(scope.breadcrumbs)
+        if left:
+            crumbs = sorted(crumbs + list(left.breadcrumbs), key=lambda c: c["time"])[-BREADCRUMBS_MAX:]
         event["breadcrumbs"] = crumbs
         event["extra"] = plain(fields.pop("extra", None))
         if fields.get("fingerprint"):
@@ -255,6 +264,27 @@ def seen(error: BaseException) -> bool:
     except Exception:
         pass
     return False
+
+
+@quiet
+def leaving(error: BaseException, scope: Scope, around: Scope) -> None:
+    """An error that leaves a scope is most often caught outside it, and is still about what the scope was."""
+    if _client is None:
+        return
+    known = _left.get(error.__dict__.get("__webalert_left__"))  # type: Optional[Tuple[Scope, Scope]]
+    if known is not None and known[1] is scope:
+        scope = known[0]                # out of one scope into the one around it: the inner one says more
+    key = error.__dict__["__webalert_left__"] = uuid.uuid4().hex
+    _left[key] = (scope, around)
+    while len(_left) > LEFT_MAX:
+        _left.popitem(last=False)
+
+
+@quiet
+def came_from(error: Optional[BaseException]) -> Optional[Scope]:
+    """The scope an error has left, once: the same error can be raised again somewhere else."""
+    known = _left.pop(error.__dict__.pop("__webalert_left__", None), None) if error is not None else None
+    return known[0] if known else None
 
 
 @quiet
@@ -380,9 +410,14 @@ def scope(action: Optional[str] = None) -> Iterator[None]:
             webalert.set_tag("shop", shop.id)
             ...
     """
-    token = enter(Scope(current(), action))
+    around = current()
+    mine = Scope(around, action)
+    token = enter(mine)
     try:
         yield
+    except Exception as error:
+        leaving(error, mine, around)
+        raise
     finally:
         leave(token)
 

@@ -39,6 +39,13 @@ try {
   assert.deepEqual([mine.user, mine.handled], [{ id: 'u1' }, true])
   assert.equal(route.user, undefined, "another request's user")
   assert.equal(got.length, 3)
+  // The build is minified: the places are those of the code it was made of
+  const at = (e) => e.errors.at(-1).frames.at(-1)
+  for (const [e, file, line, name, code] of [[page, 'app/page-fails/page.tsx', 4, 'Page', "throw new Error('the page failed')"],
+    [route, 'app/api/boom/route.ts', 2, 'POST', "throw new TypeError('the route failed')"], [mine, 'app/api/mine/route.ts', 5, 'POST', 'webalert.capture(']]) {
+    assert.ok(at(e).file.endsWith(file), at(e).file)
+    assert.deepEqual([at(e).line, at(e).function, at(e).code.includes(code)], [line, name, true], at(e).code)
+  }
   console.log('Next.js: ok')
 } finally {
   app.kill()
