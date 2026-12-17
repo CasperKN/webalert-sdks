@@ -97,6 +97,8 @@ export interface Platform {
   /** A timer, and what stops it. It keeps the process alive only when `hold` is set. */
   later(ms: number, then: () => void, hold?: boolean): () => void
   scope(): Scope
+  /** The scope an error has left, once: what it was about is said there. */
+  left?(error: object): Scope | undefined
   say(message: string): void
 }
 
@@ -218,6 +220,8 @@ export class Client {
   private dropped = 0
   private closed = false
   private busy = false
+  private crumbsOf = 0
+  private crumbs = 0
   private said: Record<string, number> = {}
 
   constructor(private platform: Platform, private options: Options & { server?: string }) {
@@ -242,6 +246,7 @@ export class Client {
   private take(error: any, found: Found): string | undefined {
     const now = Date.now()
     const scope = this.platform.scope()
+    const left = this.platform.left && error && typeof error === 'object' ? this.platform.left(error) : undefined
     const alone = typeof error === 'string' && found.handled === undefined
     if (error && typeof error === 'object') {
       // One error passes several places that would each send it
@@ -256,16 +261,20 @@ export class Client {
     if (errors && this.platform.frames) this.platform.frames(errors)
     const { release, commit, environment, server, beforeSend } = this.options
     const tags: Record<string, string> = {}
-    for (const [k, v] of Object.entries({ ...this.process.tags, ...scope.tags, ...found.tags })) {
+    for (const [k, v] of Object.entries({ ...this.process.tags, ...scope.tags, ...left?.tags, ...found.tags })) {
       if (v != null) tags[k.slice(0, 64)] = String(v).slice(0, 200)
     }
+    const { action } = scope
+    const request = left?.request || scope.request
+    const breadcrumbs = left ? [...scope.breadcrumbs, ...left.breadcrumbs].sort((a, b) => a.time - b.time).slice(-BREADCRUMBS_MAX)
+      : [...scope.breadcrumbs]
     let event: any = {
       id: uuid(), time: now / 1000, platform: this.platform.name, level: found.level || 'error',
       handled: alone ? undefined : found.handled !== false, errors, message: alone ? error.slice(0, 8000) : found.message,
       release: release || (commit && commit.slice(0, 12)), commit, environment: environment || 'production', server,
-      action: found.action || (typeof scope.action === 'function' ? scope.action() : scope.action),
-      runtime: this.platform.runtime, sdk: this.platform.sdk, user: userOf(found.user) || scope.user || this.process.user,
-      request: scope.request && plain(scope.request()), breadcrumbs: [...scope.breadcrumbs], tags,
+      action: left?.action || found.action || (typeof action === 'function' ? action() : action),
+      runtime: this.platform.runtime, sdk: this.platform.sdk, user: userOf(found.user) || left?.user || scope.user || this.process.user,
+      request: request && plain(request()), breadcrumbs, tags,
       extra: plain(found.extra), fingerprint: found.fingerprint,
     }
     for (const k of Object.keys(event)) if (isNothing(event[k])) delete event[k]
@@ -295,8 +304,13 @@ export class Client {
 
   addBreadcrumb(message: string, more: Partial<Breadcrumb> = {}): void {
     const { breadcrumbs } = this.platform.scope()
+    // Those of two scopes may be put together, and many come in one millisecond
+    const now = Date.now()
+    this.crumbs = now === this.crumbsOf ? this.crumbs + 1 : 0
+    this.crumbsOf = now
     breadcrumbs.push({
-      time: Date.now() / 1000, kind: more.kind || 'app', message: String(message).slice(0, 1000), level: more.level || 'info',
+      time: (now + Math.min(this.crumbs, 999) / 1000) / 1000, kind: more.kind || 'app', message: String(message).slice(0, 1000),
+      level: more.level || 'info',
       ...(more.data && { data: plain(more.data, 2) }),
     })
     if (breadcrumbs.length > BREADCRUMBS_MAX) breadcrumbs.shift()

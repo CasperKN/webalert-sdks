@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { build } from 'esbuild'
 import { run, webalert } from './server.mjs'
 
 const app = (w, body) => `import * as webalert from '@webalert/node'\nwebalert.init('${w.address}')\n${body}`
@@ -106,6 +107,50 @@ console.log('outside'); webalert.capture('outside')`))
   assert.deepEqual([outside.tags, outside.action, outside.breadcrumbs.map((b) => b.message)], [{ all: '1' }, undefined, ['outside']])
 })
 
+it('an error that leaves a scope keeps its name', async (w) => {
+  const { out, err } = await run(app(w, `
+webalert.setTag('shop', 'dk'); webalert.addBreadcrumb('before')
+const inside = (n) => { webalert.setTag('n', n); webalert.setUser(n); webalert.addBreadcrumb('in ' + n) }
+const same = new Error('thrown')
+try { webalert.scope('nightly', () => webalert.scope('job 1', () => { inside(1); throw same })) } catch (e) {
+  webalert.addBreadcrumb('after'); console.log(e === same, Object.keys(e).length, !!webalert.capture(e)) }
+await webalert.scope('nightly', () => webalert.scope('job 2', async () => { inside(2); await 1; throw Object.freeze(new Error('rejected')) })).catch(webalert.capture)
+const one = new Error('one for all')
+for (const name of ['first', 'second']) try { webalert.scope(name, () => { throw one }) } catch {}
+webalert.capture(one)
+// What is more than a promise stays itself
+const lazy = { then() { console.log('started') } }, more = Object.assign(Promise.resolve(1), { kill() {} })
+console.log(webalert.scope('a', () => lazy) === lazy, webalert.scope('a', () => more) === more, await webalert.scope('a', async () => 7))`))
+  assert.equal(out, 'true 0 true\ntrue true 7\n', err)
+  const [a, b, c] = await w.wait(3)
+  assert.deepEqual([a.action, a.tags, a.user, a.breadcrumbs.map((x) => x.message)], ['job 1', { shop: 'dk', n: '1' }, { id: '1' }, ['before', 'in 1', 'after']])
+  assert.deepEqual([b.action, b.tags, b.user], ['job 2', { shop: 'dk', n: '2' }, { id: '2' }])
+  assert.equal(c.action, 'second')
+})
+
+for (const [how, work] of [['thrown', `() => { throw new Error('the end') }`], ['rejected', `async () => { await 1; throw new Error('the end') }`]]) {
+  it(`an uncaught error in a scope, ${how}`, async (w) => {
+    const { code, err } = await run(app(w, `webalert.scope('import-prices', ${work})`))
+    assert.equal(code, 1)
+    assert.match(err, /Error: the end\n\s+at .*app\.mjs:3/)
+    assert.doesNotMatch(err.split('Error: the end')[0], /index\.cjs/, 'Node points at the SDK')
+    const [e] = await w.wait()
+    assert.deepEqual([e.action, e.handled, e.level], ['import-prices', false, 'fatal'])
+  })
+}
+
+it('a scope in a request keeps the request', async (w) => {
+  const { err } = await run(app(w, `
+import express from 'express'
+const app = express()
+app.get('/a/:id', async () => { webalert.addBreadcrumb('asked'); await webalert.scope('charge', async () => { await 1; throw new Error('declined') }) })
+const server = app.listen(0, '127.0.0.1', async () => {
+  await fetch('http://127.0.0.1:' + server.address().port + '/a/1'); server.close(); server.closeAllConnections()
+})`))
+  const [e] = await w.wait()
+  assert.deepEqual([e.action, e.request?.method, e.breadcrumbs.map((b) => b.message)], ['charge', 'GET', ['asked']], err)
+})
+
 it('beforeSend changes and drops, and when it fails nothing is sent', async (w) => {
   const { err } = await run(`import * as webalert from '@webalert/node'
 webalert.init('${w.address}', { release: '1.2', beforeSend: (event, error) => {
@@ -118,6 +163,117 @@ for (const m of ['drop', 'fail', 'keep']) webalert.capture(new Error(m))`)
   const events = await w.wait()
   assert.deepEqual(events.map((e) => [e.errors[0].message, e.tags, e.release]), [['keep', { changed: 'yes' }, '1.2']])
   assert.match(err, /beforeSend failed/)
+})
+
+// --- Code that was built ---
+
+const PAY = `import * as webalert from '@webalert/node'
+
+class PaymentFailed extends Error {}
+
+function chargeTheCard(amount: number): string {
+  if (amount > 5) {
+    throw new PaymentFailed('no money')
+  }
+  return String(amount)
+}
+
+export const payAll = (amounts: number[]) => {
+  const said: string[] = []
+  for (const amount of amounts) {
+    said.push(chargeTheCard(amount))
+  }
+  return said
+}
+
+webalert.init(process.env.TO)
+try {
+  payAll([1, 9])
+} catch (error) {
+  webalert.capture(error)
+}
+`
+/** [the code, its map] as esbuild makes them in dist/ of src/pay.ts */
+async function built(options = {}) {
+  const { outputFiles } = await build({ stdin: { contents: PAY, sourcefile: 'src/pay.ts', loader: 'ts', resolveDir: '/' }, bundle: true,
+    external: ['@webalert/node'], minify: true, format: 'esm', platform: 'node', sourcemap: true, outfile: '/dist/app.mjs', absWorkingDir: '/', write: false, ...options })
+  const of = (end) => outputFiles.find((f) => f.path.endsWith(end))?.text
+  return [of('.mjs'), of('.map')]
+}
+const URL_LINE = /\/\/# sourceMappingURL=.*\s*$/
+const isMapped = (e) => {
+  assert.equal(e.errors[0].type, 'PaymentFailed')
+  const ours = e.errors[0].frames.filter((f) => f.file.endsWith('/src/pay.ts'))
+  assert.deepEqual(ours.map((f) => [f.line, f.function]), [[22, undefined], [15, 'payAll'], [7, 'chargeTheCard']])
+  assert.equal(ours[2].code, "    throw new PaymentFailed('no money')")
+  assert.equal(ours[2].before.at(-1), '  if (amount > 5) {')
+  assert.equal(ours[2].after[0], '  }')
+}
+
+it('a built file points at the code it was made of', async (w) => {
+  const [code, map] = await built()
+  assert.ok(code.split('\n').length < 4, 'it is minified')
+  const env = { TO: w.address }
+  const at = (name, files) => run(code, { name: `dist/${name}`, env, files })
+  await at('app.mjs', { 'dist/app.mjs.map': map })
+  isMapped((await w.wait())[0])
+
+  // A map in the file itself
+  await run((await built({ sourcemap: 'inline' }))[0], { name: 'dist/app.mjs', env })
+  isMapped((await w.wait(2))[1])
+
+  // Next.js: maps put after each other, names with brackets, and code of libraries
+  const named = code.replace(URL_LINE, '//# sourceMappingURL=%5Bapp%5D.mjs.map\n')
+  const library = { version: 3, sources: ['../node_modules/%40a/b.js'], mappings: 'AAAA' }
+  const sections = { version: 3, sources: [], sections: [{ offset: { line: 0, column: 0 }, map: library }, { offset: { line: 1, column: 0 }, map: JSON.parse(map) }] }
+  await run(`/* first */\n${named}`, { name: 'dist/app.mjs', env, files: { 'dist/[app].mjs.map': JSON.stringify(sections) } })
+  isMapped((await w.wait(3))[2])
+  assert.equal(w.events[2].errors[0].frames.length, w.events[0].errors[0].frames.length)
+})
+
+it('webpack names, code that is nobody\'s, and a source that is not in the map', async (w) => {
+  const [code, text] = await built()
+  const go = (map) => run(code, { name: 'dist/app.mjs', env: { TO: w.address }, files: { 'dist/app.mjs.map': JSON.stringify({ ...JSON.parse(text), ...map }), 'src/pay.ts': PAY } })
+  await go({ sources: ['webpack://shop/./src/pay.ts?a1b2'] })
+  await go({ sourcesContent: undefined })
+  await go({ ignoreList: [0] })
+  await go({ mappings: 'A' })
+  const last = (await w.wait(4)).map((e) => e.errors[0].frames.at(-1))
+  assert.deepEqual([last[0].file, last[0].line, last[0].function], ['src/pay.ts', 7, 'chargeTheCard'])
+  isMapped(w.events[1])
+  assert.deepEqual([last[2].in_app, last[2].line], [false, 7])
+  assert.deepEqual([last[3].in_app, last[3].file.endsWith('/dist/app.mjs')], [false, true])
+})
+
+it('a map that is damaged, missing, too large or slow changes nothing', async (w) => {
+  const [code, text] = await built()
+  const map = JSON.parse(text)
+  const all = ['{"version":3', 'null', '[]', JSON.stringify({ ...map, mappings: '####' }), JSON.stringify({ ...map, mappings: 'gggggggggggg' }),
+    JSON.stringify({ ...map, sections: [{}] }), undefined, text.replace('{', `{"x":"${'x'.repeat(11 * 1024 * 1024)}",`)]
+  for (const damaged of all) {
+    const { code: ended, err } = await run(code, { name: 'dist/app.mjs', env: { TO: w.address }, files: damaged ? { 'dist/app.mjs.map': damaged } : {} })
+    assert.deepEqual([ended, err], [0, ''])
+  }
+  for (const e of await w.wait(all.length)) {
+    const last = e.errors[0].frames.at(-1)
+    assert.ok(last.file.endsWith('/dist/app.mjs') && last.code && last.in_app === undefined, JSON.stringify(last))
+  }
+})
+
+it('a large map is read once', async (w) => {
+  const [code, text] = await built()
+  const map = JSON.parse(text)
+  // Nine megabytes, most of it places
+  map.mappings += ';' + 'AAAA,'.repeat(1_800_000)
+  const { out } = await run(code.replace(URL_LINE, `
+const took = []
+for (let i = 0; i < 20; i++) {
+  const error = new Error('again'); error.stack = error.stack.replace(/(app.mjs:)\\d+:\\d+/, '$11:' + (200 + i))
+  const began = performance.now(); webalert2.capture(error); took.push(performance.now() - began)
+}
+console.log(Math.max(...took) < 1000, took.reduce((a, b) => a + b) < 1500)
+//# sourceMappingURL=app.mjs.map`).replace(/^/, `import * as webalert2 from '@webalert/node';`), { name: 'dist/app.mjs', env: { TO: w.address }, files: { 'dist/app.mjs.map': JSON.stringify(map) } })
+  assert.equal(out, 'true true\n')
 })
 
 // --- It never harms the app ---

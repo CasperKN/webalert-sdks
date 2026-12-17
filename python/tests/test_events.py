@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import pickle
 import threading
 
 import pytest
@@ -59,6 +60,58 @@ def test_what_an_app_adds(sdk, server):
     assert [b["message"] for b in inside["breadcrumbs"]] == ["inside"]
     assert outside["tags"] == {"shop": "dk"} and outside["user"] == {"id": "7", "email": "a@b.dk"}
     assert len(outside["breadcrumbs"]) == 100 and outside["breadcrumbs"][-1]["data"] == {"i": 149}
+
+
+def test_an_error_that_leaves_a_scope_keeps_its_name(sdk, server):
+    sdk.set_tag("shop", "dk")
+    sdk.add_breadcrumb("before")
+    for outer in (False, True):
+        try:
+            with sdk.scope("nightly"):
+                with sdk.scope("import-prices"):
+                    sdk.set_tag("shop", "se")
+                    sdk.set_user(8)
+                    sdk.add_breadcrumb("inside")
+                    fail_at(outer)
+        except (ValueError, KeyError) as exc:
+            # The app may send its errors on to another process
+            again = pickle.loads(pickle.dumps(exc))
+            json.dumps(exc.__dict__), json.dumps(again.__dict__)
+            sdk.add_breadcrumb("after")
+            assert sdk.capture(exc, tags={"mine": 1})
+            assert "__webalert_left__" not in exc.__dict__
+    for e in server.wait(2):
+        assert (e["action"], e["tags"], e["user"]) == ("import-prices", {"shop": "se", "mine": "1"}, {"id": "8"})
+    assert [b["message"] for b in server.events[0]["breadcrumbs"]] == ["before", "inside", "after"]
+
+
+def fail_at(outer):
+    if outer:
+        raise KeyError("a")
+    raise ValueError("b")
+
+
+def test_an_error_raised_again_elsewhere_is_not_the_first_scopes(sdk, server):
+    same = ValueError("one for all")
+    for name in ("first", "second"):
+        with pytest.raises(ValueError):
+            with sdk.scope(name):
+                raise same
+    sdk.capture(same)
+    same.__dict__.clear()
+    sdk.capture(same)
+    assert [e.get("action") for e in server.wait(2)] == ["second", None]
+
+
+def test_an_uncaught_error_in_a_scope(server, run):
+    done = run("""
+        with webalert.scope("import-prices"):
+            webalert.set_tag("n", 1)
+            raise ValueError("the end")
+    """)
+    assert done.returncode == 1 and "ValueError: the end" in done.stderr
+    e = server.wait()[0]
+    assert (e["action"], e["tags"], e["handled"], e["level"]) == ("import-prices", {"n": "1"}, False, "fatal")
 
 
 def test_capture_without_an_error_takes_the_one_being_handled(sdk, server):

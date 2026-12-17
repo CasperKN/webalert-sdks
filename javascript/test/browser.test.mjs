@@ -159,7 +159,7 @@ const Cart = { name: 'Cart', setup() { throw new Error('cart') }, render() {} }
 createApp({ render: () => h(Cart) }).use(webalertVue).mount('#root')`, async ({ w, page }) => {
       const [e] = await w.wait()
       assert.deepEqual([e.errors[0].message, e.handled, e.extra.component], ['cart', false, 'Cart'])
-      assert.ok(e.extra.during)
+      assert.equal(e.extra.during, 'setup function', 'in words, though Vue gives a link in production')
       assert.equal(await page.evaluate(() => window.said), 'Error: cart', 'it is still in the console')
     }, { module: true })
   })
