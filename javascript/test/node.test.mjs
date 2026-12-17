@@ -254,7 +254,7 @@ import { writeFileSync } from 'node:fs'
 const at = new URL('.', import.meta.url).pathname
 for (let i = 0; i < 12; i++) writeFileSync(at + i + '.js', '//# sourceMappingURL=app.mjs.map')
 const error = new Error('slow'); error.stack = 'Error: slow' + [...Array(12).keys()].map((i) => '\\n    at f (' + at + i + '.js:1:' + (50 + i) + ')').join('')
-let now = 0; performance.now = () => (now += 30)
+let now = 0; Object.defineProperty(performance, 'now', { value: () => (now += 30) })
 webalert2.capture(error)
 //# sourceMappingURL=app.mjs.map`).replace(/^/, `import * as webalert2 from '@webalert/node';`), { name: 'dist/app.mjs', env: { TO: w.address }, files: { 'dist/app.mjs.map': JSON.stringify(map) } })
   const slow = (await w.wait(2)).find((e) => e.errors[0].message === 'slow').errors[0].frames
