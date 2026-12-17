@@ -231,6 +231,37 @@ it('a built file points at the code it was made of', async (w) => {
   assert.equal(w.events[2].errors[0].frames.length, w.events[0].errors[0].frames.length)
 })
 
+it('what it was in the built file is sent too, and a minified class is not part of a name', async (w) => {
+  const contents = `import * as webalert from '@webalert/node'
+class Basket { total() { throw new RangeError('empty') } }
+webalert.init(process.env.TO)
+try { new Basket().total() } catch (error) { webalert.capture(error); console.log(error.stack) }`
+  const [code, map] = await built({ stdin: { contents, sourcefile: 'src/pay.ts', loader: 'ts', resolveDir: '/' } })
+  const { out } = await run(code, { name: 'dist/app.mjs', env: { TO: w.address }, files: { 'dist/app.mjs.map': map } })
+  const [, name, line, column] = /at (\S+) \(.*app\.mjs:(\d+):(\d+)\)/.exec(out)
+  const last = (await w.wait())[0].errors[0].frames.at(-1)
+  assert.match(name, /^\w\.total$/)
+  assert.deepEqual([last.function, last.line, last.built.function, last.built.line, last.built.column], ['total', 2, name, +line, +column])
+  assert.ok(last.built.file.endsWith('/dist/app.mjs'))
+})
+
+it('a trace is looked up whole or not at all', async (w) => {
+  const [code, text] = await built()
+  const map = JSON.parse(text)
+  map.mappings += ';' + 'AAAA,'.repeat(1_500_000)
+  await run(code.replace(URL_LINE, `
+import { writeFileSync } from 'node:fs'
+const at = new URL('.', import.meta.url).pathname
+for (let i = 0; i < 12; i++) writeFileSync(at + i + '.js', '//# sourceMappingURL=app.mjs.map')
+const error = new Error('slow'); error.stack = 'Error: slow' + [...Array(12).keys()].map((i) => '\\n    at f (' + at + i + '.js:1:' + (50 + i) + ')').join('')
+let now = 0; performance.now = () => (now += 30)
+webalert2.capture(error)
+//# sourceMappingURL=app.mjs.map`).replace(/^/, `import * as webalert2 from '@webalert/node';`), { name: 'dist/app.mjs', env: { TO: w.address }, files: { 'dist/app.mjs.map': JSON.stringify(map) } })
+  const slow = (await w.wait(2)).find((e) => e.errors[0].message === 'slow').errors[0].frames
+  assert.equal(slow.length, 12)
+  assert.ok(slow.every((f) => !f.built && f.file.endsWith('.js')), JSON.stringify(slow))
+})
+
 it('webpack names, code that is nobody\'s, and a source that is not in the map', async (w) => {
   const [code, text] = await built()
   const go = (map) => run(code, { name: 'dist/app.mjs', env: { TO: w.address }, files: { 'dist/app.mjs.map': JSON.stringify({ ...JSON.parse(text), ...map }), 'src/pay.ts': PAY } })

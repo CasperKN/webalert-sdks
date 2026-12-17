@@ -11,10 +11,14 @@ export interface Frame {
   after?: string[]
   /** Which source map is the file's, when its build said so (@webalert/sourcemaps). */
   debug_id?: string
+  /** The place in the built file, when the above is the one in the app's own code. A log has this one. */
+  built?: { file: string; line?: number; column?: number; function?: string }
 }
 
 export interface Raised {
   type?: string
+  /** What a build made of the class's name. */
+  built_type?: string
   message: string
   frames: Frame[]
 }

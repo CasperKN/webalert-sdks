@@ -40,6 +40,9 @@ interface Opened {
 /** What a frame becomes. `type` is the class the line makes: a minified one is called `e`. */
 type Place = Partial<Frame> & { type?: string }
 
+// A name a minifier gives
+const SHORT = /^[\w$]{1,2}$/
+
 const opened = new Map<string, Opened | null>()
 const places = new Map<string, Place>()
 let spent = 0
@@ -53,18 +56,22 @@ export function unbuild(errors: Raised[], isOurs: (f: Frame) => boolean, linesOf
     since = began
     spent = 0
   }
+  // All of them, or none when the time is up: half a trace would be neither what the log says nor what came before
+  const put: (() => void)[] = []
   for (const error of errors) {
     const files = new Map<string, Frame[]>()
     const last = error.frames[error.frames.length - 1]
-    // Where it failed is last, and says the most
     for (const f of error.frames.filter((f) => f.line && f.column && isOurs(f)).slice(-FRAMES_MAX)) {
       files.set(f.file, [...(files.get(f.file) || []), f])
     }
-    for (const [file, frames] of [...files].reverse()) {
+    for (const [file, frames] of files) {
       const key = (f: Frame) => `${f.line}:${f.column}:${f.function || ''}:${file}`
       const unknown = frames.filter((f) => !places.has(key(f)))
       if (unknown.length) {
-        if (spent + performance.now() - began > TIME_MS) continue
+        if (spent + performance.now() - began > TIME_MS) {
+          spent += performance.now() - began
+          return done
+        }
         const map = open(file)
         if (!map) continue
         try {
@@ -77,12 +84,18 @@ export function unbuild(errors: Raised[], isOurs: (f: Frame) => boolean, linesOf
       }
       for (const f of frames) {
         const { type, ...place } = places.get(key(f)) || { in_app: false }
-        Object.assign(f, place)
-        done.add(f)
-        if (type && f === last && /^[\w$]{1,2}$/.test(error.type || '')) error.type = type
+        put.push(() => {
+          Object.assign(f, place, { built: { file: f.file, line: f.line, column: f.column, function: f.function } })
+          done.add(f)
+          if (type && f === last && SHORT.test(error.type || '')) {
+            error.built_type = error.type
+            error.type = type
+          }
+        })
       }
     }
   }
+  for (const one of put) one()
   spent += performance.now() - began
   return done
 }
@@ -259,7 +272,9 @@ function place(dir: string, map: SourceMap, [source, at, column]: [number, numbe
   out.after = cut(at + 1, at + 1 + LINES)
   // Not minified when the source says the same name
   const last = (was.function || '').split(/[.\s]/).pop()!
-  out.function = last.length > 2 && [...out.before, out.code].some((l) => l.includes(last)) ? was.function : enclosing(lines, at, column)
+  out.function = last.length > 2 && [...out.before, out.code].some((l) => l.includes(last)) 
+    // t.total: the class is minified, and called something else in the next build
+    ? was.function!.replace(/^[\w$]{1,2}\.(?=.)/, '') : enclosing(lines, at, column)
   out.type = (/^(?:throw\s+)?new\s+(?:[\w$]+\.)*([\w$]+)/.exec(lines[at].slice(column, column + LINE_SHOWN)) || [])[1]
   return out
 }
