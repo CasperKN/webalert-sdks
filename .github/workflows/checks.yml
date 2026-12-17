@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: ["next.sh 15", "next.sh 16", "types.sh", "maps.sh vite 5", "maps.sh vite", "maps.sh webpack", "maps.sh next 15", "maps.sh next 16", "maps.sh command"]
+        check: ["next.sh 15", "next.sh 16", "types.sh 5", "types.sh", "maps.sh vite 5", "maps.sh vite", "maps.sh webpack", "maps.sh next 15", "maps.sh next 16", "maps.sh command"]
     defaults:
       run:
         working-directory: javascript

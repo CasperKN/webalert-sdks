@@ -40,7 +40,10 @@ for (const p of ['node', 'browser']) {
   for (const n of p === 'node' ? ['index'] : ['index', 'react', 'vue']) writeFileSync(`${p}/dist/${n}.d.ts`, typesOf(`${p}/src/${n}`))
   copyFileSync('../LICENSE', `${p}/LICENSE`)
 }
-writeFileSync('node/dist/index.d.mts', `${readFileSync('node/dist/index.d.ts', 'utf8')}import * as webalert from './index.mjs'\nexport default webalert\n`)
+// An ES module has a default export too. Each function by name: a module whose types import themselves is an error in TypeScript
+const ours = readFileSync('node/dist/index.d.ts', 'utf8')
+const all = [...ours.matchAll(/^export declare function (\w+)/gm)].map(([, name]) => `    ${name}: typeof ${name};\n`)
+writeFileSync('node/dist/index.d.mts', `${ours}declare const webalert: {\n${all.join('')}};\nexport default webalert;\n`)
 for (const n of ['index', 'vite', 'webpack', 'upload', 'maps', 'dir']) {
   const text = readFileSync(`types/sourcemaps/src/${n}.d.ts`, 'utf8')
   for (const [to, js] of [['ts', 'js'], ['mts', 'mjs']]) {
